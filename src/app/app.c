@@ -691,6 +691,9 @@ static void keep_awake_while_busy(uint32_t now_ms)
     if (app.usb_power || app.player.state == PLAYER_PLAYING) {
         power_policy_stay_awake(&app.power, now_ms);
     }
+    if (app.usb_power) {
+        power_policy_keep_display(&app.power, now_ms);
+    }
 }
 
 static void update_power(uint32_t now_ms)

@@ -1167,6 +1167,39 @@ static void the_screen_turns_off_after_the_timeout(void)
     CHECK_EQUAL(presents, fake_hal_present_count());
 }
 
+static const HalBattery PLUGGED_IN = {
+    .known = true, .percent = 80, .millivolts = 3900, .usb_power = true};
+static const HalBattery ON_BATTERY = {.known = true, .percent = 80, .millivolts = 3900};
+
+static void the_screen_stays_on_while_plugged_in(void)
+{
+    start_app();
+    fake_hal_set_battery(PLUGGED_IN);
+    wait_ms(10 * DEFAULT_TIMEOUT_MS);
+    CHECK(fake_hal_display_on());
+}
+
+static void the_screen_times_out_after_unplugging(void)
+{
+    start_app();
+    fake_hal_set_battery(PLUGGED_IN);
+    wait_ms(2 * DEFAULT_TIMEOUT_MS);
+    CHECK(fake_hal_display_on());
+    fake_hal_set_battery(ON_BATTERY);
+    wait_ms(DEFAULT_TIMEOUT_MS + 1000);
+    CHECK(!fake_hal_display_on());
+}
+
+static void plugged_in_the_power_key_still_turns_the_screen_off(void)
+{
+    start_app();
+    fake_hal_set_battery(PLUGGED_IN);
+    wait_ms(1000);
+    tap(KEY_POWER);
+    wait_ms(2 * DEFAULT_TIMEOUT_MS);
+    CHECK(!fake_hal_display_on());
+}
+
 static void after_a_timeout_volume_changes_without_waking(void)
 {
     start_app_with_library();
@@ -4321,6 +4354,9 @@ int main(void)
         TEST_CASE(the_player_turns_itself_off_after_five_idle_minutes_on_battery),
         TEST_CASE(playing_or_usb_power_keeps_the_player_on),
         TEST_CASE(the_screen_turns_off_after_the_timeout),
+        TEST_CASE(the_screen_stays_on_while_plugged_in),
+        TEST_CASE(the_screen_times_out_after_unplugging),
+        TEST_CASE(plugged_in_the_power_key_still_turns_the_screen_off),
         TEST_CASE(after_a_timeout_volume_changes_without_waking),
         TEST_CASE(the_timeout_setting_is_used),
         TEST_CASE(with_the_screen_off_media_keys_keep_working),
