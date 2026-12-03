@@ -126,6 +126,23 @@ void key_tracker_update(KeyTracker *tracker, uint32_t now_ms)
     }
 }
 
+void key_tracker_cancel(KeyTracker *tracker, Key key)
+{
+    tracker->states[key].held = false;
+    uint32_t kept = 0;
+    for (uint32_t index = 0; index < tracker->queue_length; index++) {
+        uint32_t from = (tracker->queue_start + index) % KEY_TRACKER_QUEUE_CAPACITY;
+        if (tracker->queue[from].key == key) {
+            continue;
+        }
+        uint32_t to = (tracker->queue_start + kept) % KEY_TRACKER_QUEUE_CAPACITY;
+        tracker->queue[to] = tracker->queue[from];
+        tracker->times[to] = tracker->times[from];
+        kept++;
+    }
+    tracker->queue_length = kept;
+}
+
 bool key_tracker_next_timed_event(KeyTracker *tracker, KeyEvent *event, uint32_t *time_ms)
 {
     if (tracker->queue_length == 0) {
