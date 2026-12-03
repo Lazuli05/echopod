@@ -48,3 +48,4 @@ bool hal_storage_card_ready(void);
 bool hal_dir_open(HalDir *dir, const char *path);
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry);
 void hal_dir_close(HalDir *dir);
+bool hal_dir_open_child(HalDir *dir, const HalDir *parent);

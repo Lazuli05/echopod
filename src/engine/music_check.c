@@ -28,6 +28,9 @@ static bool open_dir(void *context, uint32_t level, const char *path)
 {
     MusicWalk *state = context;
     hal_system_keep_alive();
+    if (level > 0 && hal_dir_open_child(&state->dirs[level], &state->dirs[level - 1])) {
+        return true;
+    }
     return hal_dir_open(&state->dirs[level], path);
 }
 

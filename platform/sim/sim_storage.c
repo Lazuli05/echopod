@@ -313,3 +313,10 @@ void hal_dir_close(HalDir *dir)
     }
     dir->handle = -1;
 }
+
+bool hal_dir_open_child(HalDir *dir, const HalDir *parent)
+{
+    (void)parent;
+    dir->handle = -1;
+    return false;
+}

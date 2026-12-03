@@ -41,6 +41,8 @@ static FatDirCursor dirs[OPEN_DIR_CAPACITY];
 static bool dir_in_use[OPEN_DIR_CAPACITY];
 static uint8_t dir_volume[OPEN_DIR_CAPACITY];
 static bool owes_internal[OPEN_DIR_CAPACITY];
+static FatFile listed_folder[OPEN_DIR_CAPACITY];
+static bool has_listed_folder[OPEN_DIR_CAPACITY];
 static FatDirEntry listed;
 
 static bool start_device(int which, BlockDevice *device)
@@ -250,6 +252,30 @@ bool hal_dir_open(HalDir *dir, const char *path)
     dir_in_use[slot] = true;
     dir_volume[slot] = (uint8_t)which;
     owes_internal[slot] = which == CARD_VOLUME && path[0] == '/' && path[1] == '\0';
+    has_listed_folder[slot] = false;
+    dir->handle = slot;
+    return true;
+}
+
+bool hal_dir_open_child(HalDir *dir, const HalDir *parent)
+{
+    dir->handle = -1;
+    int from = parent->handle;
+    if (from < 0 || from >= OPEN_DIR_CAPACITY || !dir_in_use[from] || !has_listed_folder[from]) {
+        return false;
+    }
+    int slot = free_dir_slot();
+    if (slot < 0) {
+        return false;
+    }
+    FatFile folder = listed_folder[from];
+    folder.cursor_index = 0;
+    folder.cursor_cluster = 0;
+    dirs[slot] = (FatDirCursor){.directory = folder, .index = 0};
+    dir_in_use[slot] = true;
+    dir_volume[slot] = dir_volume[from];
+    owes_internal[slot] = false;
+    has_listed_folder[slot] = false;
     dir->handle = slot;
     return true;
 }
@@ -275,11 +301,16 @@ static bool list_internal_folder(int slot)
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
 {
     int slot = dir->handle;
-    if (slot < 0 || slot >= OPEN_DIR_CAPACITY || !dir_in_use[slot] ||
-        (!fat_next_entry(&volumes[dir_volume[slot]], &dirs[slot], &listed) &&
-         !list_internal_folder(slot))) {
+    if (slot < 0 || slot >= OPEN_DIR_CAPACITY || !dir_in_use[slot]) {
         return false;
     }
+    bool from_card = fat_next_entry(&volumes[dir_volume[slot]], &dirs[slot], &listed);
+    if (!from_card && !list_internal_folder(slot)) {
+        has_listed_folder[slot] = false;
+        return false;
+    }
+    has_listed_folder[slot] = from_card && listed.file.directory;
+    listed_folder[slot] = listed.file;
     entry->directory = listed.file.directory;
     entry->hidden = listed.hidden;
     entry->size = listed.file.directory ? 0 : listed.listed_size;
