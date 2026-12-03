@@ -229,6 +229,12 @@ static HalDisplayRotation rotation_for(Orientation orientation)
     return HAL_DISPLAY_LANDSCAPE;
 }
 
+#ifdef ECHO_RELEASE_BUILD
+enum { FRAME_TIME_AVAILABLE = false };
+#else
+enum { FRAME_TIME_AVAILABLE = true };
+#endif
+
 static Orientation shown_orientation(const Settings *settings)
 {
 #ifdef ECHO_NEO
@@ -859,7 +865,7 @@ static void draw_frame(void *context, Canvas *canvas)
         status_bar_draw(canvas, &dressed, state->status_bar);
     }
     toast_draw(&state->toast, canvas, current_theme());
-    if (state->options.show_frame_time) {
+    if (FRAME_TIME_AVAILABLE && state->options.show_frame_time) {
         FrameBreakdown breakdown = {
             .total_us = frame_stats_average_us(&state->frame_stats),
             .update_us = frame_stats_average_us(&state->update_stats),

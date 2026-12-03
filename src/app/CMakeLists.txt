@@ -26,6 +26,9 @@ add_library(echo_app STATIC
     screens/test_pattern_screen.c
 )
 target_include_directories(echo_app PRIVATE .)
+if(ECHO_RELEASE)
+    target_compile_definitions(echo_app PRIVATE ECHO_RELEASE_BUILD)
+endif()
 if(CMAKE_CROSSCOMPILING)
     target_compile_definitions(echo_app PRIVATE ECHO_RESIDENT_TABLES ECHO_STARTUP_SECTIONS)
 endif()
