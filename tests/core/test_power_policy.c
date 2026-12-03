@@ -51,6 +51,28 @@ static void a_zero_timeout_keeps_the_display_on(void)
     CHECK(policy.display_on);
 }
 
+static void keeping_the_display_restarts_the_timeout(void)
+{
+    PowerPolicy policy = fresh_policy();
+    power_policy_keep_display(&policy, START_MS + TIMEOUT_MS - 1);
+    power_policy_update(&policy, START_MS + TIMEOUT_MS + 1000);
+    CHECK(policy.display_on);
+    power_policy_update(&policy, START_MS + 2 * TIMEOUT_MS - 1);
+    CHECK(!policy.display_on);
+}
+
+static void keeping_the_display_never_wakes_a_screen_that_is_off(void)
+{
+    PowerPolicy policy = fresh_policy();
+    send(&policy, KEY_POWER, KEY_GESTURE_PRESS, START_MS);
+    power_policy_keep_display(&policy, START_MS + 10);
+    power_policy_update(&policy, START_MS + 20);
+    CHECK(!policy.display_on);
+    send(&policy, KEY_POWER, KEY_GESTURE_PRESS, START_MS + TIMEOUT_MS + 2000);
+    power_policy_update(&policy, START_MS + TIMEOUT_MS + 2010);
+    CHECK(policy.display_on);
+}
+
 static void after_a_timeout_media_keys_work_without_waking(void)
 {
     PowerPolicy policy = fresh_policy();
@@ -205,6 +227,8 @@ int main(void)
         TEST_CASE(the_display_turns_off_after_the_timeout),
         TEST_CASE(activity_restarts_the_timeout),
         TEST_CASE(a_zero_timeout_keeps_the_display_on),
+        TEST_CASE(keeping_the_display_restarts_the_timeout),
+        TEST_CASE(keeping_the_display_never_wakes_a_screen_that_is_off),
         TEST_CASE(after_a_timeout_media_keys_work_without_waking),
         TEST_CASE(a_power_tap_turns_the_screen_off_and_on),
         TEST_CASE(power_wakes_a_screen_that_timed_out),

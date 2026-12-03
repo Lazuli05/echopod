@@ -123,6 +123,9 @@ static const KeyConfig DAC_KEY_CONFIG = {
 typedef struct AppState {
     KeyTracker keys;
     bool rocker_swapped[KEY_COUNT];
+    bool volume_held[2];
+    bool volume_chord;
+    char shuffle_text[48];
     uint32_t dac_volume_until_ms;
     ThemeColors colors;
     Theme theme;
@@ -349,11 +352,38 @@ static Key oriented_key(HalKeyTransition transition)
 #endif
 }
 
-static void read_input(void)
+static void cycle_shuffle(uint32_t now_ms);
+
+static bool volume_chord(Key key, bool pressed, bool chords, uint32_t now_ms)
+{
+    if (key != KEY_VOLUME_UP && key != KEY_VOLUME_DOWN) {
+        return false;
+    }
+    bool up = key == KEY_VOLUME_UP;
+    bool other_held = app.volume_held[!up];
+    app.volume_held[up] = pressed;
+    if (app.volume_chord) {
+        app.volume_chord = pressed || other_held;
+        return true;
+    }
+    if (!chords || !pressed || !other_held) {
+        return false;
+    }
+    app.volume_chord = true;
+    key_tracker_cancel(&app.keys, KEY_VOLUME_UP);
+    key_tracker_cancel(&app.keys, KEY_VOLUME_DOWN);
+    cycle_shuffle(now_ms);
+    return true;
+}
+
+static void read_input(bool chords)
 {
     HalKeyTransition transition;
     while (hal_input_next_transition(&transition)) {
         Key key = oriented_key(transition);
+        if (volume_chord(key, transition.pressed, chords, transition.time_ms)) {
+            continue;
+        }
         if (transition.pressed) {
             key_tracker_key_down(&app.keys, key, transition.time_ms);
         } else {
@@ -405,6 +435,25 @@ static void save_settings(void)
     settings_store_capture(&app.settings, player_status(&app.player));
     settings_store_save(&app.settings);
     equalizer_store_save(&app.equalizer);
+}
+
+static void cycle_shuffle(uint32_t now_ms)
+{
+    ShuffleMode shuffle =
+        (ShuffleMode)((player_status(&app.player).shuffle + 1) % SHUFFLE_MODE_COUNT);
+    player_set_shuffle(&app.player, shuffle, hal_clock_microseconds());
+    save_settings();
+    const char *text = i18n_text(STR_MENU_SHUFFLE_ALBUMS);
+    if (shuffle == SHUFFLE_SONGS) {
+        text = i18n_text(STR_MENU_SHUFFLE_SONGS);
+    } else if (shuffle == SHUFFLE_OFF) {
+        StringBuilder builder = string_builder_make(app.shuffle_text, sizeof app.shuffle_text);
+        string_builder_append(&builder, i18n_text(STR_SETTINGS_SHUFFLE));
+        string_builder_append_char(&builder, ' ');
+        string_builder_append(&builder, i18n_text(STR_OFF));
+        text = app.shuffle_text;
+    }
+    toast_show(&app.toast, text, now_ms);
 }
 
 static bool history_on(void)
@@ -690,6 +739,9 @@ static void keep_awake_while_busy(uint32_t now_ms)
 {
     if (app.usb_power || app.player.state == PLAYER_PLAYING) {
         power_policy_stay_awake(&app.power, now_ms);
+    }
+    if (app.usb_power) {
+        power_policy_keep_display(&app.power, now_ms);
     }
 }
 
@@ -1281,7 +1333,7 @@ static AppDacKey dac_key_for(KeyEvent event, uint32_t now_ms)
 AppDacKey app_dac_next_key(void)
 {
     uint32_t now_ms = hal_clock_milliseconds();
-    read_input();
+    read_input(false);
     key_tracker_update(&app.keys, now_ms);
     KeyEvent event;
     while (key_tracker_next_event(&app.keys, &event)) {
@@ -1354,7 +1406,7 @@ int app_choice_step(void)
     app.now_ms = now_ms;
     hal_audio_service();
     hal_bluetooth_service();
-    read_input();
+    read_input(false);
     key_tracker_update(&app.keys, now_ms);
     follow_prompt_keys(now_ms);
     Screen *screen = &app.prompt.screen;
@@ -1528,7 +1580,7 @@ void app_step(void)
     app.now_ms = now_ms;
     hal_audio_service();
     hal_bluetooth_service();
-    read_input();
+    read_input(!app.charging && !app.powered_off);
     key_tracker_update(&app.keys, now_ms);
     if (app.charging) {
         charge_step(now_ms);

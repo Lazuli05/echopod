@@ -647,6 +647,86 @@ static bool saved_settings(Settings *settings)
     return bytes != NULL && settings_decode(bytes, size, settings);
 }
 
+static bool toast_is(const char *expected);
+
+static void press_both_volume_keys(Key first, uint32_t gap_ms, uint32_t held_ms)
+{
+    Key second = first == KEY_VOLUME_UP ? KEY_VOLUME_DOWN : KEY_VOLUME_UP;
+    fake_hal_queue_transition(first, true, now_ms);
+    now_ms += gap_ms;
+    step();
+    fake_hal_queue_transition(second, true, now_ms);
+    now_ms += held_ms;
+    step();
+    fake_hal_queue_transition(first, false, now_ms);
+    now_ms += 50;
+    step();
+    fake_hal_queue_transition(second, false, now_ms);
+    now_ms += 10;
+    step();
+}
+
+static void both_volume_keys_cycle_shuffle_through_its_three_modes(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    uint8_t volume = app_player_status().volume;
+    CHECK_EQUAL(SHUFFLE_OFF, app_player_status().shuffle);
+    press_both_volume_keys(KEY_VOLUME_UP, 30, 300);
+    CHECK_EQUAL(SHUFFLE_SONGS, app_player_status().shuffle);
+    CHECK(toast_is("Shuffle Songs"));
+    press_both_volume_keys(KEY_VOLUME_DOWN, 30, 300);
+    CHECK_EQUAL(SHUFFLE_ALBUMS, app_player_status().shuffle);
+    CHECK(toast_is("Shuffle Albums"));
+    press_both_volume_keys(KEY_VOLUME_UP, 0, 300);
+    CHECK_EQUAL(SHUFFLE_OFF, app_player_status().shuffle);
+    CHECK(toast_is("Shuffle Off"));
+    CHECK_EQUAL(volume, app_player_status().volume);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(title_is("Now Playing"));
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK_EQUAL(SHUFFLE_OFF, settings.shuffle);
+}
+
+static void both_volume_keys_cycle_shuffle_with_the_screen_off(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    uint8_t volume = app_player_status().volume;
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    press_both_volume_keys(KEY_VOLUME_DOWN, 30, 1500);
+    CHECK_EQUAL(SHUFFLE_SONGS, app_player_status().shuffle);
+    CHECK_EQUAL(volume, app_player_status().volume);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(!fake_hal_display_on());
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK_EQUAL(SHUFFLE_SONGS, settings.shuffle);
+}
+
+static void the_volume_keys_work_again_after_the_shuffle_chord(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    uint8_t volume = app_player_status().volume;
+    press_both_volume_keys(KEY_VOLUME_UP, 30, 300);
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 1, app_player_status().volume);
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume, app_player_status().volume);
+}
+
+static void a_volume_key_held_alone_still_skips_after_the_chord(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    press_both_volume_keys(KEY_VOLUME_DOWN, 30, 300);
+    hold(KEY_VOLUME_UP);
+    CHECK(!playing_path_is(HELLS_BELLS_PATH));
+}
+
 static void brightness_is_applied_and_saved(void)
 {
     start_app_with_library();
@@ -996,7 +1076,6 @@ static void the_screen_starts_in_the_saved_orientation(void)
     CHECK(drew_the_bottom_of_a_portrait_screen());
 }
 
-static bool toast_is(const char *expected);
 
 static void the_chosen_language_is_loaded_when_the_app_starts_again(void)
 {
@@ -1165,6 +1244,39 @@ static void the_screen_turns_off_after_the_timeout(void)
     int presents = fake_hal_present_count();
     step();
     CHECK_EQUAL(presents, fake_hal_present_count());
+}
+
+static const HalBattery PLUGGED_IN = {
+    .known = true, .percent = 80, .millivolts = 3900, .usb_power = true};
+static const HalBattery ON_BATTERY = {.known = true, .percent = 80, .millivolts = 3900};
+
+static void the_screen_stays_on_while_plugged_in(void)
+{
+    start_app();
+    fake_hal_set_battery(PLUGGED_IN);
+    wait_ms(10 * DEFAULT_TIMEOUT_MS);
+    CHECK(fake_hal_display_on());
+}
+
+static void the_screen_times_out_after_unplugging(void)
+{
+    start_app();
+    fake_hal_set_battery(PLUGGED_IN);
+    wait_ms(2 * DEFAULT_TIMEOUT_MS);
+    CHECK(fake_hal_display_on());
+    fake_hal_set_battery(ON_BATTERY);
+    wait_ms(DEFAULT_TIMEOUT_MS + 1000);
+    CHECK(!fake_hal_display_on());
+}
+
+static void plugged_in_the_power_key_still_turns_the_screen_off(void)
+{
+    start_app();
+    fake_hal_set_battery(PLUGGED_IN);
+    wait_ms(1000);
+    tap(KEY_POWER);
+    wait_ms(2 * DEFAULT_TIMEOUT_MS);
+    CHECK(!fake_hal_display_on());
 }
 
 static void after_a_timeout_volume_changes_without_waking(void)
@@ -4292,6 +4404,10 @@ int main(void)
         TEST_CASE(now_playing_without_a_cover_keeps_the_text_layout),
         TEST_CASE(now_playing_keys_control_the_player),
         TEST_CASE(lists_still_move_as_soon_as_a_volume_key_goes_down),
+        TEST_CASE(both_volume_keys_cycle_shuffle_through_its_three_modes),
+        TEST_CASE(both_volume_keys_cycle_shuffle_with_the_screen_off),
+        TEST_CASE(the_volume_keys_work_again_after_the_shuffle_chord),
+        TEST_CASE(a_volume_key_held_alone_still_skips_after_the_chord),
         TEST_CASE(the_home_menu_shows_now_playing_last_once_a_track_is_loaded),
         TEST_CASE(the_home_menu_hides_now_playing_with_nothing_loaded),
         TEST_CASE(home_art_shows_a_library_cover_when_idle),
@@ -4321,6 +4437,9 @@ int main(void)
         TEST_CASE(the_player_turns_itself_off_after_five_idle_minutes_on_battery),
         TEST_CASE(playing_or_usb_power_keeps_the_player_on),
         TEST_CASE(the_screen_turns_off_after_the_timeout),
+        TEST_CASE(the_screen_stays_on_while_plugged_in),
+        TEST_CASE(the_screen_times_out_after_unplugging),
+        TEST_CASE(plugged_in_the_power_key_still_turns_the_screen_off),
         TEST_CASE(after_a_timeout_volume_changes_without_waking),
         TEST_CASE(the_timeout_setting_is_used),
         TEST_CASE(with_the_screen_off_media_keys_keep_working),

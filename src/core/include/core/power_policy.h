@@ -31,3 +31,4 @@ bool power_policy_update(PowerPolicy *policy, uint32_t now_ms);
 void power_policy_wake(PowerPolicy *policy, uint32_t now_ms);
 void power_policy_set_auto_off(PowerPolicy *policy, uint32_t auto_off_ms, uint32_t now_ms);
 void power_policy_stay_awake(PowerPolicy *policy, uint32_t now_ms);
+void power_policy_keep_display(PowerPolicy *policy, uint32_t now_ms);

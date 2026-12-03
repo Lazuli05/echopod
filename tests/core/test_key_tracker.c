@@ -121,6 +121,20 @@ static void a_second_down_while_held_is_ignored(void)
     CHECK_EQUAL(NO_EVENT, next_gesture(&tracker, KEY_VOLUME_UP));
 }
 
+static void a_cancelled_key_drops_its_waiting_events_and_its_release(void)
+{
+    KeyTracker tracker = make_tracker();
+    key_tracker_key_down(&tracker, KEY_VOLUME_UP, 1000);
+    key_tracker_key_down(&tracker, KEY_PLAY, 1005);
+    key_tracker_key_up(&tracker, KEY_PLAY, 1010);
+    key_tracker_cancel(&tracker, KEY_VOLUME_UP);
+    CHECK_EQUAL(KEY_GESTURE_PRESS, next_gesture(&tracker, KEY_PLAY));
+    CHECK_EQUAL(NO_EVENT, next_gesture(&tracker, KEY_PLAY));
+    key_tracker_update(&tracker, 1000 + REPEAT_DELAY_MS * 3);
+    key_tracker_key_up(&tracker, KEY_VOLUME_UP, 1000 + REPEAT_DELAY_MS * 3);
+    CHECK_EQUAL(NO_EVENT, next_gesture(&tracker, KEY_VOLUME_UP));
+}
+
 static void a_release_without_press_is_ignored(void)
 {
     KeyTracker tracker = make_tracker();
@@ -351,6 +365,7 @@ int main(void)
         TEST_CASE(a_press_key_released_after_a_switch_back_emits_nothing),
         TEST_CASE(events_carry_the_time_they_happened),
         TEST_CASE(a_screen_can_change_a_keys_hold_time),
+        TEST_CASE(a_cancelled_key_drops_its_waiting_events_and_its_release),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
